@@ -2,6 +2,60 @@
 
 Official code for the NeurIPS 2026 paper *Training Generalizable Collaborative Agents via Strategic Risk Aversion*.
 
+<p align="center">
+  <a href="https://crqu.github.io/srpo/"><strong>Project Page</strong></a> ·
+  <a href="https://arxiv.org/abs/2602.21515"><strong>Paper (arXiv)</strong></a>
+</p>
+
+## Example rollouts
+
+### Overcooked
+
+<table>
+  <tr>
+    <th width="50%">IPPO</th>
+    <th width="50%">SRPO</th>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/readme/overcooked-ippo.gif" width="340" alt="IPPO Overcooked rollout. An arrow labels the stationary blue cook as free-riding. The purple cook contributes by delivering onions."></td>
+    <td><img src="docs/assets/readme/overcooked-srpo.gif" width="340" alt="SRPO Overcooked rollout. Arrows label both the blue and purple cooks as contributing to onion deliveries."></td>
+  </tr>
+  <tr>
+    <td align="center">Blue free-rides. Purple delivers.</td>
+    <td align="center">Both cooks contribute.</td>
+  </tr>
+</table>
+
+### Tag
+
+<table>
+  <tr>
+    <th width="50%">IPPO</th>
+    <th width="50%">SRPO</th>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/readme/tag-ippo.gif" width="340" alt="In Tag, a gold callout marks the IPPO chaser that leaves most of the pursuit to its partner."></td>
+    <td><img src="docs/assets/readme/tag-srpo.gif" width="340" alt="Both SRPO chasers join the pursuit of the green runner in Tag."></td>
+  </tr>
+</table>
+
+The gold callout marks the **free-riding chaser** in the IPPO rollout. Both SRPO chasers pursue the runner in the adjacent clip.
+
+### Robot Warehouse (RWARE)
+
+<table>
+  <tr>
+    <th width="50%">IPPO</th>
+    <th width="50%">SRPO</th>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/readme/rware-ippo.gif" width="340" alt="A marked IPPO robot is stuck in the delivery queue while nearby robots move."></td>
+    <td><img src="docs/assets/readme/rware-srpo.gif" width="340" alt="SRPO robots move through the outlined delivery area."></td>
+  </tr>
+</table>
+
+In these ten-robot rollouts, an IPPO robot gets **stuck in the delivery queue**, while SRPO robots keep moving through the delivery area.
+
 SRPO (Strategically Risk-Averse Policy Optimization) trains a **hero** policy against a KL-constrained **adversary** that replaces its partner during training. The adversary maximizes the negative of the hero's return while being penalized by KL(adversary || hero), keeping the worst-case partner realistic. The resulting hero policy is robust to partner variation at deployment time.
 
 ## Environments
