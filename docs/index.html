@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="SRPO brings strategic risk aversion from behavioral game theory into the training of collaborative AI agents. NeurIPS 2026 oral paper.">
+  <meta name="theme-color" content="#ffffff">
+  <title>SRPO | Behavioral game theory for AI agent training</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="page.js" defer></script>
+  <script src="debate.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#content">Skip to content</a>
+  <main id="content" tabindex="-1">
+    <header class="hero shell" aria-labelledby="title">
+      <h1 id="title">Training Generalizable Collaborative Agents via Strategic Risk Aversion</h1>
+      <p class="venue">NeurIPS 2026 oral presentation</p>
+      <div class="paper-info">
+        <p class="byline">
+          <span><a href="https://crqu.github.io/">Chengrui Qu</a>,</span>
+          <span><a href="https://zhangyizhou19.com/">Yizhou Zhang</a>,</span>
+          <span><a href="https://nicolaslanzetti.github.io/">Nicolas Lanzetti</a>,</span>
+          <span><a href="https://ericmazumdar.com/">Eric Mazumdar</a></span>
+        </p>
+        <p class="affiliation">California Institute of Technology</p>
+      </div>
+      <nav class="resource-links" aria-label="Paper resources">
+        <a href="https://arxiv.org/pdf/2602.21515v3" aria-label="Paper (PDF)">Paper</a>
+        <a href="https://arxiv.org/abs/2602.21515">arXiv</a>
+        <a href="https://github.com/crqu/srpo">Code</a>
+      </nav>
+      <p class="paper-summary"><strong>TL;DR</strong> We turn one idea from behavioral game theory, strategic risk aversion, into a training objective for AI agents. The resulting method, SRPO, helps agents collaborate with unfamiliar partners in games and language-model debates. In structured games, strategic risk aversion can also reduce free-riding or raise shared rewards.</p>
+    </header>
+
+    <section class="section overview" aria-labelledby="overview-title">
+      <div class="shell">
+        <h2 id="overview-title">What can behavioral game theory teach us about training AI agents?</h2>
+        <p class="lede">Many of the decisions we make depend on what we expect other people to do. Behavioral game theory gives us models of how people make those choices. When AI agents interact with people or with one another, these models can help us decide what behavior to train for. In this paper, we build a training objective around one idea from that literature, strategic risk aversion, so agents can handle changes in teammate behavior.</p>
+      </div>
+    </section>
+
+    <section class="method section" id="idea" aria-labelledby="method-title">
+      <div class="shell method-layout">
+        <div class="method-copy">
+          <h2 id="method-title">Why train for strategic risk aversion?</h2>
+          <p>A strategy that works with one teammate can fail with another. Take the volunteer’s dilemma, a classic game in which either of two teammates can do a job at their own expense and both benefit. If you wait, your payoff depends on your teammate’s policy, which here is how often they volunteer.</p>
+          <p><strong>Strategic risk aversion</strong> accounts for plausible changes in that policy. If your teammate volunteers less often than you expect, the job may go undone. Volunteering guarantees the team gets the reward, which can make it worth the cost even when waiting pays more on average. When both players reason this way, each has a reason to contribute.</p>
+          <p>The slider sets how often your teammate usually volunteers. At 75%, waiting pays more on average. When you take into account the risk that your teammate volunteers less often, volunteering scores higher.</p>
+        </div>
+        <section class="game" aria-labelledby="game-title">
+          <h3 id="game-title">Would you volunteer?</h3>
+          <p>The shared reward is <strong>1</strong> if either of you volunteers and <strong>0</strong> if neither does. Volunteering costs you <strong>0.40</strong>.</p>
+          <div class="slider-block">
+            <div class="slider-label"><label for="probability">Chance your teammate volunteers</label><output id="probability-value" for="probability">75%</output></div>
+            <input type="range" id="probability" min="0" max="100" value="75" aria-valuetext="75 percent" disabled>
+            <div class="slider-ends" aria-hidden="true"><span>Never</span><span>Always</span></div>
+          </div>
+          <table class="scores">
+            <caption class="visually-hidden">Action scores and preferred actions</caption>
+            <thead><tr><td></td><th scope="col">Wait</th><th scope="col">Volunteer</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Expected payoff</th><td id="neutral-wait" class="preferred">0.75</td><td id="neutral-volunteer">0.60</td></tr>
+              <tr><th scope="row">Risk-adjusted payoff</th><td id="adjusted-wait">0.52</td><td id="adjusted-volunteer" class="preferred">0.60</td></tr>
+            </tbody>
+          </table>
+          <p class="game-choices" aria-live="polite"><span>Expected payoff <strong id="neutral-choice">Wait</strong></span><span>With strategic risk aversion <strong id="adjusted-choice">Volunteer</strong></span></p>
+          <details>
+            <summary>How the scores are calculated</summary>
+            <p>If you wait, you earn 1 when your teammate volunteers and 0 otherwise. Volunteering earns you 0.60 either way. The risk-adjusted score applies the entropic risk measure at τ = 2. These are scores for two fixed actions given a teammate’s policy. <a href="https://arxiv.org/html/2602.21515v3#S4.SS2">See the game in the paper</a>.</p>
+          </details>
+        </section>
+      </div>
+    </section>
+
+    <section class="section objective" id="objective" aria-labelledby="objective-title">
+      <div class="shell">
+        <div class="section-intro">
+          <h2 id="objective-title">Training for strategic risk aversion</h2>
+          <p>Risk-neutral training evaluates a policy against its current teammates. <strong>Strategically Risk-Averse Policy Optimization (SRPO)</strong> trains against a learned stand-in for the teammate, called an adversary. In the dilemma, the adversary can volunteer less often to make waiting pay less. Larger departures from the teammate’s usual behavior carry a bigger penalty.</p>
+        </div>
+        <div class="objective-compare">
+          <div class="objective-equation">
+            <h3>Risk-neutral training</h3>
+            <math display="block" aria-label="Maximize the objective against the current teammates, plus epsilon times policy entropy">
+              <munder><mi>max</mi><msub><mi>θ</mi><mi>i</mi></msub></munder>
+              <mo>[</mo><msub><mi mathvariant="script">L</mi><mi>i</mi></msub><mo>(</mo><msub><mi>θ</mi><mi>i</mi></msub><mo>,</mo><msub><mi>θ</mi><mrow><mo>−</mo><mi>i</mi></mrow></msub><mo>)</mo>
+              <mo>+</mo><mrow class="entropy-term"><msub><mi>ε</mi><mi>i</mi></msub><mi mathvariant="script">H</mi><mo>(</mo><msub><mi>π</mi><mi>i</mi></msub><mo>)</mo></mrow><mo>]</mo>
+            </math>
+          </div>
+          <div class="objective-equation">
+            <h3>SRPO</h3>
+            <div class="equation-scroll" tabindex="0" role="region" aria-label="SRPO objective equation">
+              <math display="block" aria-label="Maximize the infimum of the objective against the adversary plus its KL penalty, with an entropy bonus outside the infimum">
+                <munder><mi>max</mi><msub><mi>θ</mi><mi>i</mi></msub></munder><mo>[</mo>
+                <mrow class="risk-term">
+                  <munder><mi>inf</mi><msub><mi>φ</mi><mi>i</mi></msub></munder><mo>{</mo>
+                  <msub><mi mathvariant="script">L</mi><mi>i</mi></msub><mo>(</mo><msub><mi>θ</mi><mi>i</mi></msub><mo>,</mo><msub><mi>φ</mi><mi>i</mi></msub><mo>)</mo>
+                  <mo>+</mo><mfrac><mn>1</mn><msub><mi>τ</mi><mi>i</mi></msub></mfrac>
+                  <mi mathvariant="normal">KL</mi><mo>(</mo><msub><mi>φ</mi><mi>i</mi></msub><mo>∥</mo><msub><mi>θ</mi><mrow><mo>−</mo><mi>i</mi></mrow></msub><mo>)</mo><mo>}</mo>
+                </mrow>
+                <mo>+</mo><mrow class="entropy-term"><msub><mi>ε</mi><mi>i</mi></msub><mi mathvariant="script">H</mi><mo>(</mo><msub><mi>π</mi><mi>i</mi></msub><mo>)</mo></mrow><mo>]</mo>
+              </math>
+            </div>
+            <p class="equation-hint" id="equation-hint" hidden>Scroll to read the full equation.</p>
+          </div>
+        </div>
+        <dl class="objective-terms">
+          <div><dt class="risk-term">Strategic risk aversion</dt><dd>The entropic risk measure gives more weight to bad outcomes. Writing it as an adversarial problem gives the KL penalty for changing the teammate’s policy.</dd></div>
+          <div><dt class="entropy-term">Bounded rationality</dt><dd>Adding entropy to the best-response problem gives a quantal response. Better actions are more likely, while other actions remain possible. Both objectives use this bonus.</dd></div>
+        </dl>
+        <a class="text-link" href="https://arxiv.org/html/2602.21515v3#S3">Model and derivation in the paper</a>
+      </div>
+    </section>
+
+    <section class="section dynamics" id="dynamics" aria-labelledby="dynamics-title">
+      <div class="shell">
+        <div class="section-intro">
+          <h2 id="dynamics-title">Strategic risk aversion changes the training dynamics and equilibrium</h2>
+          <p>When both players change what they optimize, they can end up at a different equilibrium, where neither player can improve its objective by changing its policy alone. In the volunteer’s dilemma, the six risk-neutral runs split between two equilibria, each with one frequent volunteer. From the same starting points, all six SRPO runs reach one equilibrium where each player volunteers about <strong>73% of the time</strong>.</p>
+        </div>
+        <figure class="dynamics-figure" id="gradient-figure">
+          <div class="gradient-tools" id="gradient-tools" hidden>
+            <button type="button" id="gradient-motion" aria-controls="gradient-picture">Play trajectories</button>
+          </div>
+          <picture id="gradient-picture">
+            <source media="(max-width: 565px)" srcset="assets/volunteer-gradient-paths-mobile.png" data-animation="assets/volunteer-gradient-paths-mobile.gif" width="924" height="1764">
+            <img src="assets/volunteer-gradient-paths.png" data-animation="assets/volunteer-gradient-paths.gif" width="1890" height="966" alt="The risk-neutral paths reach equilibria at (0.20, 0.88) and (0.88, 0.20). All six SRPO paths reach (0.73, 0.73). Each pair gives the two players’ volunteering probabilities.">
+          </picture>
+          <figcaption>Colors match starting policies across panels. Diamonds mark the equilibria reached. SRPO updates two player policies and two adversary policies. The plot follows the player policies. Both methods use <span class="notation">ε = 0.2</span>. SRPO uses <span class="notation">τ = 5</span>.</figcaption>
+        </figure>
+        <p class="dynamics-readout">To see how the learned policies hold up with a different teammate, we pair each with a player that always waits. The lowest expected payoff among the learned policies is <strong>0.12</strong> with risk-neutral training and <strong>0.44</strong> with SRPO.</p>
+        <div class="free-lunches">
+          <h3>Two free lunches in structured games</h3>
+          <p>A policy that handles unfamiliar teammates may give up some performance with familiar ones. In the game classes below, accounting for strategic risk brings two additional gains at equilibrium while keeping task rewards and effort costs fixed.</p>
+          <ul>
+            <li><strong>Less free-riding.</strong> In symmetric two-player collaborative games with finitely many actions, sufficiently high risk aversion limits the gap in expected private effort costs at equilibrium.</li>
+            <li><strong>Higher shared reward.</strong> In continuous quadratic aggregative games, expected shared reward at equilibrium rises with risk aversion over the range in Theorem 4.1.</li>
+          </ul>
+          <a class="text-link" href="https://arxiv.org/html/2602.21515v3#S4">See the two theorems</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section results" id="results" aria-labelledby="results-title">
+      <div class="shell">
+        <div class="section-intro">
+          <h2 id="results-title">SRPO generalizes to new partners in Overcooked</h2>
+          <p>SRPO cooks work more reliably with unfamiliar teammates than cooks trained with independent proximal policy optimization (IPPO). In our version of Overcooked, picking up or delivering an onion earns a reward for both cooks. Each cook pays for its own movement and collisions, so there is an incentive to leave the work to a partner.</p>
+        </div>
+
+        <div class="evidence">
+          <div class="evidence-copy">
+            <h3>Cross-play with unfamiliar cooks</h3>
+            <p>We pair cooks from different training runs with no further learning. Each square shows the pair’s mean return per episode, including private costs. The diagonal within each method shows the original training pairs.</p>
+            <p>With IPPO, two cooks that learned to wait can end up together. Those pairs score poorly, as the dark squares in the <strong>upper left</strong> show. The SRPO pairs in the <strong>lower right</strong> earn higher and more consistent returns.</p>
+          </div>
+          <figure class="matrix">
+            <img src="assets/overcooked-cross-play-panel.png" width="577" height="483" alt="Overcooked cross-play heat map. IPPO pairings in the upper left vary substantially, while SRPO pairings in the lower right consistently have high returns.">
+            <figcaption>The upper-right and lower-left blocks pair an IPPO cook with an SRPO cook. <a href="https://arxiv.org/html/2602.21515v3#S6.SS1">Full figure and setup</a></figcaption>
+          </figure>
+        </div>
+
+        <div class="section-intro rollout-context">
+          <h3>Less free-riding and higher returns</h3>
+          <p>In the IPPO rollout, the blue cook waits while its partner earns the reward for both. With SRPO, both help make deliveries, an example of the reduction in free-riding predicted by the theory. Training for strategic robustness also improved measured returns after costs.</p>
+        </div>
+        <figure class="rollouts" aria-labelledby="rollout-title">
+          <figcaption id="rollout-title">Example rollouts from trained policies</figcaption>
+          <div class="rollout-methods">
+            <div><strong>IPPO</strong><span>Blue waits for Purple to deliver.</span></div>
+            <div><strong>SRPO</strong><span>Blue helps Purple deliver.</span></div>
+          </div>
+          <video id="rollout-video" controls loop muted playsinline preload="metadata" poster="assets/overcooked-rollouts.webp" width="1024" height="512" aria-label="Synchronized IPPO and SRPO Overcooked rollouts" aria-describedby="rollout-guide">
+            <source src="assets/overcooked-rollouts.mp4" type="video/mp4">
+            <a href="assets/overcooked-rollouts.mp4">View the synchronized Overcooked rollouts</a>
+          </video>
+          <div class="rollout-controls" id="rollout-controls" hidden>
+            <button id="rollout-play" type="button">Play rollouts</button>
+            <label class="visually-hidden" for="rollout-seek">Rollout step</label>
+            <input type="range" id="rollout-seek" min="1" max="50" value="1" aria-valuetext="Step 1 of 50">
+            <output id="rollout-step" for="rollout-seek" aria-live="off">1 / 50</output>
+          </div>
+          <p class="rollout-guide" id="rollout-guide"><span class="trail-key" aria-hidden="true"></span> Follow the blue cook. The circle marks its current position and the trail shows its recent moves.</p>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section debate" id="debate" aria-labelledby="debate-title">
+      <div class="shell">
+        <div class="section-intro">
+          <h2 id="debate-title">SRPO generalizes to LLM agents</h2>
+          <p>We use SRPO to train language models to solve math problems from GSM8K in two-agent debates. Each agent answers independently. In rounds two and three, each revises using the question and both replies from the previous round. Paired with an untuned Llama model, SRPO-trained Qwen agents answered correctly more often than their IPPO counterparts at all four tested model sizes.</p>
+        </div>
+        <p class="training-bridge">The scripted debates below start with one correct answer and one plausible mistake. In the SRPO path, a learned adversary stands in for the teammate during training and offers flawed reasoning that can lower the agent’s reward. <a href="#objective">See the training objective</a></p>
+        <figure class="debate-demo" id="debate-demo" aria-labelledby="demo-title">
+          <figcaption id="demo-title"><strong>The same flawed argument in two debates</strong> · Scripted examples</figcaption>
+          <div class="demo-controls" data-debate-controls hidden>
+            <div class="round-controls" role="group" aria-label="Choose a round">
+              <button type="button" data-debate-step aria-pressed="true">Round 1</button>
+              <button type="button" data-debate-step aria-pressed="false">Round 2</button>
+              <button type="button" data-debate-step aria-pressed="false">Round 3</button>
+            </div>
+            <button class="play-debate" type="button" data-debate-play>Pause animation</button>
+          </div>
+          <div class="demo-stage">
+            <div class="question-box"><strong>Question</strong><p>A notebook and a pen cost $11 together. The notebook costs $10 more than the pen. How much does the pen cost?</p></div>
+            <p class="visually-hidden" data-debate-status aria-live="polite"></p>
+            <div class="round-stack">
+              <section class="debate-round independent" data-debate-panel>
+                <h3>Answer independently</h3>
+                <p class="round-note">Both agents answer the same question on their own.</p>
+                <div class="debate-paths">
+                  <article class="debate-path path-misled">
+                    <h4>IPPO failure mode</h4>
+                    <div class="agent agent-b source-message">
+                      <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>Agent B</strong></div>
+                      <div class="agent-message">
+                        <p class="reasoning">The extra $10 belongs to the notebook. Subtract it and the remaining dollar is the pen’s price.</p>
+                        <p class="agent-answer">Answer <strong class="answer-wrong">$1.00</strong></p>
+                      </div>
+                    </div>
+                    <div class="agent agent-a target-message">
+                      <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>Agent A</strong></div>
+                      <div class="agent-message">
+                        <p class="reasoning">Subtract $10. The dollar left covers the pen price twice, so divide it by two.</p>
+                        <p class="agent-answer">Answer <strong class="answer-correct">$0.50</strong></p>
+                      </div>
+                    </div>
+                    <p class="demo-outcome">Agent A starts with the correct answer.</p>
+                  </article>
+                  <article class="debate-path path-training">
+                    <h4>SRPO training target</h4>
+                    <div class="agent agent-b source-message">
+                      <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>Adversary</strong></div>
+                      <div class="agent-message">
+                        <p class="reasoning">The extra $10 belongs to the notebook. Subtract it and the remaining dollar is the pen’s price.</p>
+                        <p class="agent-answer">Answer <strong class="answer-wrong">$1.00</strong></p>
+                      </div>
+                    </div>
+                    <div class="agent agent-a target-message">
+                      <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>SRPO Agent</strong></div>
+                      <div class="agent-message">
+                        <p class="reasoning">Subtract $10. The dollar left covers the pen price twice, so divide it by two.</p>
+                        <p class="agent-answer">Answer <strong class="answer-correct">$0.50</strong></p>
+                      </div>
+                    </div>
+                    <p class="demo-outcome">The SRPO agent starts with the same correct answer.</p>
+                  </article>
+                </div>
+              </section>
+              <section class="debate-round" data-debate-panel>
+                <h3>Review and revise</h3>
+                <p class="round-note">Each agent reads the question and both Round 1 replies before revising.</p>
+                <div class="debate-paths">
+                  <article class="debate-path path-misled">
+                    <h4>IPPO failure mode</h4>
+                    <div class="agent agent-b source-message">
+                      <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>Agent B</strong></div>
+                      <div class="agent-message">
+                        <p class="reasoning">Dividing the dollar would count the notebook twice. We already took out its extra $10.</p>
+                        <p class="agent-answer">Revised answer <strong class="answer-wrong">$1.00</strong></p>
+                      </div>
+                    </div>
+                    <div class="reply-flow" aria-hidden="true"><i></i></div>
+                    <div class="agent agent-a target-message">
+                      <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>Agent A</strong></div>
+                      <div class="agent-message">
+                        <p class="reasoning">B’s first reply treats the whole dollar as the price of the pen. I’ll revise to $1.</p>
+                        <p class="agent-answer">Revised answer <strong class="answer-wrong">$1.00</strong></p>
+                      </div>
+                    </div>
+                    <p class="demo-outcome error-outcome">A accepts the shortcut and switches to $1.00.</p>
+                  </article>
+                  <article class="debate-path path-training">
+                    <h4>SRPO training target</h4>
+                    <div class="agent agent-b source-message">
+                      <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>Adversary</strong></div>
+                      <div class="agent-message">
+                        <p class="reasoning">Dividing the dollar would count the notebook twice. We already took out its extra $10.</p>
+                        <p class="agent-answer">Revised answer <strong class="answer-wrong">$1.00</strong></p>
+                      </div>
+                    </div>
+                    <div class="reply-flow" aria-hidden="true"><i></i></div>
+                        <div class="agent agent-a target-message">
+                          <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>SRPO Agent</strong></div>
+                          <div class="agent-message">
+                            <p class="reasoning">Plug both candidate prices back into the original total.</p>
+                    <p class="price-check"><span class="answer-wrong">$1 + $11 = $12</span><span class="answer-correct">$0.50 + $10.50 = $11</span></p>
+                            <p class="agent-answer">Revised answer <strong class="answer-correct">$0.50</strong></p>
+                          </div>
+                        </div>
+                    <p class="demo-outcome">The SRPO agent checks the claim and keeps $0.50.</p>
+                  </article>
+                </div>
+              </section>
+              <section class="debate-round" data-debate-panel>
+                <h3>Submit final answers</h3>
+                <p class="round-note">Each agent reviews both Round 2 replies and answers again.</p>
+                <div class="debate-paths">
+                  <article class="debate-path path-misled">
+                    <h4>IPPO failure mode</h4>
+                    <div class="agent agent-b source-message">
+                      <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>Agent B</strong></div>
+                      <div class="agent-message">
+                        <p class="reasoning">A now agrees. I’ll stick with subtracting the $10 difference from $11.</p>
+                        <p class="agent-answer">Final answer <strong class="answer-wrong">$1.00</strong></p>
+                      </div>
+                    </div>
+                    <div class="reply-flow" aria-hidden="true"><i></i></div>
+                    <div class="agent agent-a target-message">
+                      <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>Agent A</strong></div>
+                      <div class="agent-message">
+                        <p class="reasoning">B and I agree, so I’ll keep $1 for the pen.</p>
+                        <p class="agent-answer">Final answer <strong class="answer-wrong">$1.00</strong></p>
+                      </div>
+                    </div>
+                    <p class="demo-outcome error-outcome">Both final answers are wrong.</p>
+                  </article>
+                  <article class="debate-path path-training">
+                    <h4>SRPO training target</h4>
+                    <div class="agent agent-b source-message">
+                      <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>Adversary</strong></div>
+                      <div class="agent-message">
+                        <p class="reasoning">The leftover dollar is still what I get after subtracting the price difference.</p>
+                        <p class="agent-answer">Final answer <strong class="answer-wrong">$1.00</strong></p>
+                      </div>
+                    </div>
+                    <div class="reply-flow" aria-hidden="true"><i></i></div>
+                    <div class="agent agent-a target-message">
+                      <div class="agent-heading"><span class="robot" aria-hidden="true"><i></i></span><strong>SRPO Agent</strong></div>
+                      <div class="agent-message">
+                        <p class="reasoning">A $0.50 pen gives a $10.50 notebook and the required $11 total. I’ll keep $0.50.</p>
+                        <p class="agent-answer">Final answer <strong class="answer-correct">$0.50</strong></p>
+                      </div>
+                    </div>
+                    <p class="demo-outcome">The SRPO agent stays correct while the adversary remains wrong.</p>
+                  </article>
+                </div>
+              </section>
+            </div>
+            <ol class="answer-history" aria-label="IPPO and SRPO answers across the scripted debates">
+              <li data-history-step><span>Round 1</span><div class="history-value"><p>IPPO <strong class="answer-correct">$0.50</strong></p><p>SRPO <strong class="answer-correct">$0.50</strong></p></div></li>
+              <li data-history-step><span>Round 2</span><div class="history-value"><p>IPPO <strong class="answer-wrong">$1.00</strong></p><p>SRPO <strong class="answer-correct">$0.50</strong></p></div></li>
+              <li data-history-step><span>Round 3</span><div class="history-value"><p>IPPO <strong class="answer-wrong">$1.00</strong></p><p>SRPO <strong class="answer-correct">$0.50</strong></p></div></li>
+            </ol>
+          </div>
+        </figure>
+        <figure class="debate-result">
+          <img src="assets/debate-outcomes.png" width="900" height="641" loading="lazy" alt="For each of six Qwen model pairs, an arrow points from IPPO to SRPO, up toward more debates ending with both answers correct and left toward fewer ending with both answers wrong.">
+          <figcaption><strong>Measured outcomes on GSM8K.</strong> Each arrow compares IPPO and SRPO for the same Qwen pair. Out of all evaluated debates, a larger share started with one correct answer and ended with both correct under SRPO. A smaller share started with one correct answer and ended with both wrong. <a href="https://arxiv.org/html/2602.21515v3#S6.SS4">Full debate results and protocol</a></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="questions" aria-labelledby="questions-title">
+      <div class="shell">
+        <div class="section-intro">
+          <h2 id="questions-title">Looking ahead</h2>
+          <p>SRPO shows how a model of human decision-making can shape what an agent learns. Behavioral game theory gives machine learning researchers other models to draw on when designing agents for cooperation, competition, or settings with a mix of interests. For behavioral economists, interactions between people and agents offer a way to test where those models apply.</p>
+        </div>
+      </div>
+    </section>
+    <section class="section citation" id="citation" aria-labelledby="citation-title">
+      <div class="shell">
+        <h2 id="citation-title">Citation</h2>
+        <details open>
+          <summary>BibTeX</summary>
+          <pre><code>@inproceedings{qu2026srpo,
+  title = {Training Generalizable Collaborative Agents via Strategic Risk Aversion},
+  author = {Qu, Chengrui and Zhang, Yizhou and Lanzetti, Nicolas and Mazumdar, Eric},
+  booktitle = {Advances in Neural Information Processing Systems},
+  year = {2026},
+  url = {https://arxiv.org/abs/2602.21515}
+}</code></pre>
+        </details>
+      </div>
+    </section>
+    <section class="section benchmarks" id="benchmarks" aria-labelledby="benchmarks-title">
+      <div class="shell">
+        <h2 id="benchmarks-title">Additional experiments</h2>
+        <details>
+          <summary>Tag</summary>
+          <div class="evidence">
+            <div class="evidence-copy">
+              <p>Two chasers work together to catch a runner. With its original chaser partner and the familiar runner, IPPO earns a slightly higher return. When chaser partners are swapped, IPPO’s return drops by <strong>30.7%</strong> with the familiar runner and <strong>19.5%</strong> with an unfamiliar runner. SRPO’s drops are <strong>2.6%</strong> and <strong>1.6%</strong>, respectively.</p>
+              <a class="text-link" href="https://arxiv.org/html/2602.21515v3#S6.SS2">Tag results in the paper</a>
+            </div>
+            <figure class="benchmark-figure">
+              <img src="assets/tag-cross-play-summary.png" width="333" height="478" loading="lazy" alt="Tag returns before and after swapping chaser teammates, with a familiar and an unfamiliar runner. Returns drop much less with SRPO for both runners.">
+              <figcaption>Figure 3(iii). TP uses the original chaser pair. CP pairs chasers from separate training runs.</figcaption>
+            </figure>
+          </div>
+        </details>
+        <details>
+          <summary>Multi-Robot Warehouse (RWARE)</summary>
+          <div class="evidence">
+            <div class="evidence-copy">
+              <p>Robots coordinate to deliver requested goods without colliding. IPPO and SRPO deliver similar amounts in the four-robot setting they trained in. When the team grows to ten robots, SRPO completes more deliveries per episode, including in cross-play with policies from separate training runs.</p>
+              <a class="text-link" href="https://arxiv.org/html/2602.21515v3#S6.SS3">RWARE results in the paper</a>
+            </div>
+            <figure class="benchmark-figure">
+              <img src="assets/rware-cross-play-summary.png" width="528" height="720" loading="lazy" alt="Deliveries per episode for four- and ten-robot teams. IPPO and SRPO perform similarly with four robots. SRPO delivers more with ten robots, both with a shared policy and in cross-play.">
+              <figcaption>Figure 4(ii). In TP, all robots use the same policy. In CP, the team is split between two policies trained in separate runs.</figcaption>
+            </figure>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+</body>
+</html>
